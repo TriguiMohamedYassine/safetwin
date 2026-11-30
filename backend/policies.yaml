@@ -1,0 +1,15 @@
+# EXAMPLES ONLY. Replace with the factory's approved policies before real use.
+example_policies: true
+rules:
+  - id: ENERGY_ISOLATION
+    description: Isolate and lock out energy before maintenance.
+  - id: PPE_REQUIRED
+    required: [safety_glasses, gloves]
+  - id: AUTHORIZATION
+    description: Supervisor authorization is required before execution.
+  - id: QUALIFICATION
+    description: The assigned technician must hold the task qualification.
+  - id: FORBIDDEN_ACTION
+    forbidden: [bypass_interlock]
+  - id: SAFE_PARALLEL_WORK
+    description: Parallel work areas require a completed isolation prerequisite.

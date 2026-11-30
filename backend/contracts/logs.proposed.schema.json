@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:safetwin:logs:proposal",
+  "title": "Proposed log schema — use only if shared_contracts defines no log schema",
+  "description": "PROPOSAL ONLY. Not a replacement for an existing gateway message format.",
+  "type": "object",
+  "required": ["id", "asset_id", "timestamp", "level", "message", "schema_version"],
+  "properties": {
+    "id": {"type": "string"},
+    "asset_id": {"enum": ["MOTOR_001", "MOTOR_002", "MOTOR_003"]},
+    "timestamp": {"type": "string", "format": "date-time"},
+    "level": {"enum": ["INFO", "WARN", "ERROR", "CRITICAL"]},
+    "message": {"type": "string"},
+    "schema_version": {"const": "1.2"},
+    "context": {"type": "object"}
+  },
+  "additionalProperties": true
+}

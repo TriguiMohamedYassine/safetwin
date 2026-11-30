@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.2",
+  "telemetry": {
+    "schema": "REPLACE_WITH_ACTUAL_TELEMETRY_SCHEMA.json",
+    "fields": {
+      "id": "id", "timestamp": "timestamp", "temperature": "temperature",
+      "vibration_rms": "vibration_rms", "vibration_peak": "vibration_peak",
+      "current": "current", "voltage": "voltage", "ambient_temperature": "ambient_temperature",
+      "humidity": "humidity", "delta_t": "delta_t"
+    }
+  },
+  "logs": {
+    "schema": "REPLACE_WITH_ACTUAL_LOG_SCHEMA.json",
+    "fields": {"id": "id", "timestamp": "timestamp", "level": "level", "message": "message"}
+  },
+  "prediction": {"schema": "REPLACE_WITH_ACTUAL_PREDICTION_SCHEMA.json"}
+}

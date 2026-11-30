@@ -1,0 +1,10 @@
+{
+  "description": "Monitor workshop machines, worker safety, alerts, and maintenance plans in one dashboard, helping teams prevent incidents and reduce downtime.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

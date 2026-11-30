@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: safetwin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env}
+      POSTGRES_DB: safetwin
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U safetwin -d safetwin"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    build: ./backend
+    environment:
+      SAFETWIN_DATABASE_URL: postgresql://safetwin:${POSTGRES_PASSWORD}@postgres:5432/safetwin
+      SAFETWIN_DEMO_LOGS_ENABLED: "true"
+      SAFETWIN_AGENT_MODE: ${SAFETWIN_AGENT_MODE:-groq}
+    env_file:
+      - path: ./backend/.env
+        required: false
+    volumes:
+      - ./backend/artifacts:/app/backend/artifacts:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8443:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+  simulator:
+    profiles: ["standalone-simulator"]
+    build: ./backend
+    command: ["python", "-m", "safetwin.simulator", "--url", "http://backend:8000", "--warmup"]
+    depends_on:
+      backend:
+        condition: service_healthy
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./backend/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt_data:/mosquitto/data
+volumes:
+  postgres_data:
+  mqtt_data:
