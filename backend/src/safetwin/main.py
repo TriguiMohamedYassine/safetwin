@@ -74,7 +74,7 @@ def create_app(settings: Settings | None = None, providers=None) -> FastAPI:
     @app.get("/api/system")
     async def system(request: Request):
         return {"service": "safetwin-backend", "implementation_stage": "pipeline", "assets": ["MOTOR_001", "MOTOR_002", "MOTOR_003"],
-                "maintenance_agents": ["Analyzer", "Remediation", "Policy", "Planner"], "proactive_mode": "alerts_only",
+                "maintenance_agents": ["Detector", "Analyzer", "Remediation", "Policy", "Planner"], "proactive_mode": "alerts_only",
                 "agent_mode": settings.agent_mode, "integration": settings.integration_status,
                 "models": list(request.app.state.runtime.detector.scorer.models),
                 "gateway": {"connected": request.app.state.gateway.connected, "reason": request.app.state.gateway.reason, "errors": request.app.state.gateway.errors}}
@@ -132,6 +132,18 @@ def create_app(settings: Settings | None = None, providers=None) -> FastAPI:
     @app.get("/api/incidents")
     async def incidents(request: Request):
         return [item for item in request.app.state.runtime.incidents.values() if item["kind"] == "INCIDENT"]
+
+    @app.get("/api/reports")
+    async def reports(request: Request):
+        """One report per incident, most critical first (CRITICAL, HIGH, NORMAL, LOW), newest first within a level."""
+        return request.app.state.runtime.reports()
+
+    @app.get("/api/reports/{id}")
+    async def report(id: str, request: Request):
+        found = next((r for r in request.app.state.runtime.reports() if r["id"] == id), None)
+        if found is None:
+            raise HTTPException(404, "Report not found")
+        return found
 
     @app.get("/api/incidents/{id}")
     async def incident(id: str, request: Request):

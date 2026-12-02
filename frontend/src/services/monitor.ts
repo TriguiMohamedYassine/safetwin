@@ -1,3 +1,5 @@
+import type { IncidentReport } from './reports'
+
 export type RawLog = {
   id: string; timestamp: string; asset_id: string
   level: 'INFO' | 'WARN' | 'ERROR' | 'CRITICAL'
@@ -24,6 +26,7 @@ export type AgentStep = { id: string; incident_id: string; system: string; role:
 export type ProactiveAlert = {
   id: string; asset_id: string; timestamp: string; priority: string; status: string
   message: string; creates_tasks: false; top_features?: string[]
+  outcome?: 'INCIDENT_CONFIRMED'; incident_id?: string; lead_seconds?: number
 }
 export type MonitorSnapshot = {
   demo?: { enabled: boolean; status: string; generation: string; elapsed_seconds: number; log_interval_seconds: number }
@@ -32,6 +35,8 @@ export type MonitorSnapshot = {
   proactive_alerts: ProactiveAlert[]
   assets: string[]; logs: RawLog[]; detections: Detection[]
   tasks?: ScheduledTask[]; agent_steps?: AgentStep[]; agent_mode?: string
+  reports?: IncidentReport[]
+  telemetry?: Record<string, { timestamp: string; temperature: number; vibration_rms: number; vibration_peak: number; current: number; voltage: number; ambient_temperature: number; humidity: number; delta_t: number }>
   badges?: { id: string; worker_name?: string; zone?: string; present?: boolean; motion?: string; battery_percent?: number; last_seen?: string }[]
   predictions?: Record<string, { status: string; anomaly_score: number | null; threshold: number | null; data_quality: string; top_features: string[]; rule_triggered: string[] }>
   technicians?: { id: string; name: string; absent: boolean; skills: string[]; qualifications: string[]; shifts: {start:string;end:string}[]; availability: {start:string;end:string}[]; current_tasks: string[] }[]

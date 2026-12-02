@@ -49,7 +49,7 @@ def test_unified_agents_and_independent_alert_monitor():
             assert incident["status"] == "AWAITING_APPROVAL", incident
             assert len(runtime.tasks) == 4
             completed = [step["role"] for step in reversed(runtime.steps) if step["status"] in {"COMPLETED", "PASSED"}]
-            assert completed == ["Analyzer", "Remediation", "Policy", "Planner"]
+            assert completed == ["Detector", "Analyzer", "Remediation", "Policy", "Planner"]
             await runtime.decision(incident["id"], True)
             assert all(task["status"] == "SCHEDULED" for task in runtime.tasks.values())
         finally:

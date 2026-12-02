@@ -13,7 +13,11 @@ def seed_technicians():
                             shifts=[span], availability=[span]).model_dump(mode="json")
             for id, name, skills in [("TECH_001", "Amira", ["electrical", "sensor"]),
                                      ("TECH_002", "Sami", ["mechanical"]),
-                                     ("TECH_003", "Lina", ["electrical", "mechanical", "sensor"])]}
+                                     ("TECH_003", "Lina", ["electrical", "mechanical", "sensor"]),
+                                     ("TECH_004", "Youssef", ["mechanical", "sensor"]),
+                                     ("TECH_005", "Rania", ["electrical"]),
+                                     ("TECH_006", "Mehdi", ["mechanical", "electrical"]),
+                                     ("TECH_007", "Ines", ["sensor", "electrical"])]}
 
 
 def allocate(tasks: dict, technicians: dict, inventory: dict, current=None) -> dict:

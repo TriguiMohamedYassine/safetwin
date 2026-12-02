@@ -6,6 +6,8 @@ from collections import deque
 from safetwin.agents import DemoProvider, GroqProvider, build_workflow
 from safetwin.detector import Detector
 from safetwin.domain import ASSETS, Plan, Technician, now, uid
+from safetwin.logwindow import build_log_window
+from safetwin.report import build_report, sort_reports
 from safetwin.models import Scorer
 from safetwin.monitor import MonitorStore
 from safetwin.policy import PolicyValidator
@@ -50,7 +52,7 @@ class Runtime:
             self.incidents = state.get("incidents", {})
             self.tasks = state.get("tasks", {})
             self.predictions = state.get("predictions", {})
-            self.technicians = state.get("technicians", self.technicians)
+            self.technicians = {**self.technicians, **state.get("technicians", {})}
             self.inventory = state.get("inventory", self.inventory)
             self.badges = state.get("badges", {})
             for log in state.get("logs", []):
@@ -118,7 +120,19 @@ class Runtime:
         self.sequence += 1
         self.queues["RESPONSE"].put_nowait((incident["priority"], self.sequence, incident["id"], incident["revision"]))
 
-    def incident(self, asset, timestamp, kind, priority, summary, evidence, sensor=False, rules=None):
+    RULE_CATEGORIES = {"TEMP_DANGER": "temperature", "CURRENT_DANGER": "electrical",
+                       "VOLTAGE_WARNING": "electrical", "VIBRATION_WARNING": "vibration"}
+    FEATURE_CATEGORIES = {"temperature": "temperature", "delta_t": "temperature", "ambient_temperature": "temperature",
+                          "vibration_rms": "vibration", "vibration_peak": "vibration", "current": "electrical", "voltage": "electrical"}
+
+    def log_window(self, asset, end, trigger_id=None, rules=(), features=(), window_s=120):
+        """Last minutes of this asset's logs, filtered to what explains the incident."""
+        focus = {self.RULE_CATEGORIES[r] for r in rules if r in self.RULE_CATEGORIES}
+        focus |= {self.FEATURE_CATEGORIES[f] for f in (features or [])[:3] if f in self.FEATURE_CATEGORIES}
+        return build_log_window(list(self.store.logs.values()), asset, end, trigger_id=trigger_id,
+                                window_s=window_s, focus=focus)
+
+    def incident(self, asset, timestamp, kind, priority, summary, evidence, sensor=False, rules=None, log_window=None):
         if kind != "INCIDENT":
             raise ValueError("Proactive observations must use the alert-only monitor")
         slot = int(timestamp.timestamp()) // self.settings.incident_window_s
@@ -140,6 +154,9 @@ class Runtime:
             existing.update(priority=min(priority, existing["priority"]), kind="INCIDENT",
                             summary=summary, sensor_check=sensor, revision=existing["revision"]+1,
                             status="QUEUED", rules=list(set(existing["rules"] + (rules or []))))
+            if log_window:
+                existing["log_window"] = log_window
+                existing["evidence_ids"] = list(dict.fromkeys(existing["evidence_ids"] + [l["id"] for l in log_window["logs"]]))[-200:]
             existing.pop("failure_reasons", None)
             # An upgraded safety incident invalidates unstarted work and approval.
             for task in self.tasks.values():
@@ -148,10 +165,14 @@ class Runtime:
             item = existing
         else:
             item = {"id": uid(), "dedup_key": key, "timestamp": timestamp.isoformat(), "asset_id": asset,
-                    "kind": kind, "priority": priority, "summary": summary, "evidence_ids": [evidence],
+                    "kind": kind, "priority": priority, "summary": summary,
+                    "evidence_ids": list(dict.fromkeys([l["id"] for l in log_window["logs"]] + [evidence])) if log_window else [evidence],
+                    "log_window": log_window,
                     "status": "QUEUED", "revision": 1, "sensor_check": sensor, "rules": rules or [],
                     "generated_by": self.settings.agent_mode, "analysis": None, "plan": None, "policy": None, "twin": None}
             self.incidents[item["id"]] = item
+            for warning in self.proactive.confirm(asset, item["id"], timestamp):
+                self.event("alert.new", copy.deepcopy(warning))
             alert = {"id": uid(), "incident_id": item["id"], "priority": priority, "asset_id": asset, "timestamp": now().isoformat(), "message": summary}
             self.alerts.appendleft(alert)
             self.event("alert.new", alert)
@@ -175,7 +196,8 @@ class Runtime:
                     if log.level in {"WARN", "ERROR", "CRITICAL"}:
                         priority = {"WARN": "P2", "ERROR": "P1", "CRITICAL": "P0"}[log.level]
                         self.incident(log.asset_id, log.timestamp, "INCIDENT", priority, log.message, log.id,
-                                      sensor=getattr(log, "source_type", "machine") == "worker_badge")
+                                      sensor=getattr(log, "source_type", "machine") == "worker_badge",
+                                      log_window=self.log_window(log.asset_id, log.timestamp, trigger_id=log.id))
             return len(accepted)
 
     async def ingest_telemetry(self, sample):
@@ -197,9 +219,11 @@ class Runtime:
             danger = any(r in {"TEMP_DANGER", "CURRENT_DANGER"} for r in result.rule_triggered)
             priority = "P0" if danger else "P1" if result.status == "ANOMALY" else "P2"
             if result.rule_triggered:
-                self.incident(asset, result.timestamp, "INCIDENT", priority, f"{result.status}: {', '.join(result.rule_triggered)}", evidence, rules=result.rule_triggered)
+                self.incident(asset, result.timestamp, "INCIDENT", priority, f"{result.status}: {', '.join(result.rule_triggered)}", evidence, rules=result.rule_triggered,
+                              log_window=self.log_window(asset, result.timestamp, rules=result.rule_triggered, features=result.top_features))
         elif result.status == "UNKNOWN" and result.data_quality == "SILENT" and self.detector.samples[asset]:
-            self.incident(asset, result.timestamp, "INCIDENT", "P2", "Sensor check: telemetry silent for over 30 seconds", evidence, sensor=True)
+            self.incident(asset, result.timestamp, "INCIDENT", "P2", "Sensor check: telemetry silent for over 30 seconds", evidence, sensor=True,
+                          log_window=self.log_window(asset, result.timestamp))
 
     async def step(self, incident_id, kind, role, status, output):
         item = {"id": uid(), "incident_id": incident_id, "system": kind, "role": role,
@@ -217,15 +241,35 @@ class Runtime:
                     if item["revision"] != revision or item["kind"] != "INCIDENT" or item["status"] != "QUEUED":
                         continue
                     item["status"] = "PROCESSING"
+                    detected = datetime.fromisoformat(item["timestamp"])
+                    previous = item.get("log_window") or {}
+                    fresh = self.log_window(item["asset_id"], max(now(), detected), trigger_id=previous.get("trigger_log_id"),
+                                            rules=item.get("rules", []), features=(self.predictions.get(item["asset_id"]) or {}).get("top_features"),
+                                            window_s=min(600, 120 + max(0, int((now() - detected).total_seconds()))))
+                    if fresh["selected_count"] >= previous.get("selected_count", 0):
+                        item["log_window"] = fresh
+                        item["evidence_ids"] = list(dict.fromkeys(item["evidence_ids"] + [l["id"] for l in fresh["logs"]]))[-200:]
                     context = {"incident": copy.deepcopy(item), "inventory": self.inventory.copy()}
                     self.worker_status[kind] = "RUNNING"
                     self.event("incident.updated", copy.deepcopy(item))
 
-                async def validate(plan):
+                window = context["incident"].get("log_window") or {}
+                await self.step(id, kind, "Detector", "COMPLETED", {
+                    "trigger": context["incident"]["summary"], "asset_id": item["asset_id"], "priority": item["priority"],
+                    "window_seconds": window.get("window_seconds"), "logs_in_window": window.get("total_in_window", 0),
+                    "logs_kept": window.get("selected_count", 0), "logs_filtered_out": window.get("filtered_out_count", 0),
+                    "kept_log_ids": [entry["id"] for entry in window.get("logs", [])]})
+
+                def simulate(plan, analysis):
+                    return self.twin.compare(plan, item["asset_id"], item["priority"], self.predictions,
+                                             samples=self.detector.samples, analysis=analysis, sensor_check=item["sensor_check"])
+
+                async def validate(plan, analysis=None):
                     policy = self.policy.validate(plan)
-                    twin = self.twin.compare(plan, item["asset_id"], item["priority"], self.predictions) if policy["passed"] else {"passed": False, "reasons": []}
+                    twin = simulate(plan, analysis) if policy["passed"] else {"passed": False, "reasons": []}
                     return {"passed": policy["passed"] and twin["passed"],
                             "reasons": policy["violated_rule_ids"] + twin.get("reasons", []),
+                            "details": policy.get("details", []) + [f"DIGITAL_TWIN {d}" for d in twin.get("details", [])],
                             "policy": policy, "twin": twin}
 
                 async def planner(state):
@@ -237,7 +281,7 @@ class Runtime:
                         item["priority"] = min(item["priority"], state["analysis"]["priority"])
                         item["plan"] = state["plan"]
                         item["policy"] = self.policy.validate(plan)
-                        item["twin"] = self.twin.compare(plan, item["asset_id"], item["priority"], self.predictions)
+                        item["twin"] = simulate(plan, state["analysis"])
                         ids = {task.id: uid() for task in plan.tasks}
                         for task in plan.tasks:
                             data = task.model_dump()
@@ -273,7 +317,7 @@ class Runtime:
                         item["plan"] = result["plan"]
                         plan = Plan.model_validate(result["plan"])
                         item["policy"] = self.policy.validate(plan)
-                        item["twin"] = self.twin.compare(plan, item["asset_id"], item["priority"], self.predictions)
+                        item["twin"] = simulate(plan, result.get("analysis"))
                         item.update(status="ESCALATED", failure_reasons=result["reasons"])
                     self.event("incident.updated", copy.deepcopy(item))
             except asyncio.CancelledError:
@@ -361,6 +405,14 @@ class Runtime:
                             self.handle_prediction(asset, prediction)
             await self.persist()
 
+    def reports(self):
+        generated = now().isoformat()
+        proactive = self.proactive.snapshot()
+        tasks = list(self.tasks.values())
+        steps = list(self.steps)
+        return sort_reports([build_report(incident, tasks, steps, proactive, generated)
+                             for incident in self.incidents.values() if incident["kind"] == "INCIDENT"])
+
     def snapshot(self):
         base = self.store.snapshot()
         base.pop("predictive", None)
@@ -371,6 +423,8 @@ class Runtime:
                     tasks=list(self.tasks.values()), technicians=list(self.technicians.values()),
                     agent_steps=[step for step in self.steps if step["system"] == "RESPONSE"], alerts=list(self.alerts), agent_mode=self.settings.agent_mode,
                     queue_depths={kind: queue.qsize() for kind, queue in self.queues.items()},
-                    badges=list(self.badges.values()),
+                    badges=list(self.badges.values()), reports=self.reports()[:100],
+                    telemetry={asset: self.detector.samples[asset][-1].model_dump(mode="json")
+                               for asset in ASSETS if self.detector.samples[asset]},
                     persistence="postgresql" if self.repository.pool else "sqlite", persistence_error=self.persistence_error)
         return base

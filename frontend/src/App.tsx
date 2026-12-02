@@ -2,6 +2,10 @@ import { ProactiveAlerts, UnifiedWorkflow } from './ProactiveAlerts'
 import { DemoControls } from './DemoControls'
 import { WorkerBadges } from './WorkerBadges'
 import { PipelinePanels } from './PipelinePanels'
+import { IncidentReports } from './IncidentReports'
+import { DigitalTwin } from './DigitalTwin'
+import './reports.css'
+import './twin.css'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Activity, ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronRight, CirclePause, CirclePlay, Clock3, Radio, Search, ShieldCheck, Terminal, Wifi, WifiOff, Zap } from 'lucide-react'
 import { fetchMonitor, mergeRecords, type Detection, type MonitorSnapshot, type RawLog } from './services/monitor'
@@ -80,13 +84,14 @@ function App() {
       <div className="page-heading"><div><p className="eyebrow">WORKSHOP MONITOR</p><h1>One view. Every event.</h1><p className="intro">Raw logs, detections and system activity in one place.</p></div><div className="refresh-note"><Clock3 size={15}/><div><strong>Refreshes every second</strong><span>{lastSeen ? `Last received ${time(lastSeen)}` : 'Waiting for the backend'}</span></div></div></div>
       {error && <div className="notice error" role="alert"><WifiOff size={18}/><div><strong>Connection lost</strong><p>{error}. {lastSeen ? 'Showing the last received data.' : 'No data has been received.'}</p></div><button onClick={() => setRetry(value => value + 1)}>Reconnect</button></div>}
       {connected && snapshot?.ingestion !== 'connected' && snapshot?.ingestion !== 'simulated' && <div className="notice"><Radio size={18}/><div><strong>Waiting for machine data</strong><p>The API is connected. No current input. Start the simulator or connect the contract-validated MQTT gateway.</p></div><span className="tag neutral">SETUP PENDING</span></div>}
-      <div className="notice"><Radio size={18}/><div><strong>{snapshot?.ingestion === 'simulated' ? 'Simulated logs streaming · 3 machines + 3 badges · one raw log every 1 second' : 'Fake log source'}</strong><p>Demo messages are sent over HTTP to the backend. Telemetry runs through the anomaly detector; faults automatically enter the agent queues.</p></div><span className="tag neutral">SIMULATED DATA</span></div><section className="summary-grid" aria-label="Monitoring summary">
+      <div className="notice"><Radio size={18}/><div><strong>{snapshot?.ingestion === 'simulated' ? `Simulated logs streaming · 3 machines + ${snapshot?.badges?.length || 6} worker badges · one raw log every 1 second` : 'Fake log source'}</strong><p>Demo messages are sent over HTTP to the backend. Telemetry runs through the anomaly detector; faults automatically enter the agent queues.</p></div><span className="tag neutral">SIMULATED DATA</span></div><section className="summary-grid" aria-label="Monitoring summary">
         <Summary icon={<Terminal size={18}/>} label="Raw logs" value={String(logs.length)} note="Records received · last 500"/>
         <Summary icon={<Activity size={18}/>} label="Proactive alerts" value={String(snapshot?.proactive_alerts.filter(a => a.status === 'ACTIVE').length ?? 0)} note="Notifications only · no tasks"/>
         <Summary icon={<Zap size={18}/>} label="Maintenance incidents" value={String(detections.filter(d => d.kind === 'INCIDENT').length)} note="One multi-agent workflow"/>
         <Summary icon={<ShieldCheck size={18}/>} label="Active events" value={String(active.length)} note="Across all machines"/>
       </section>
       <DemoControls snapshot={snapshot} connected={connected} onChange={() => setRetry(value => value + 1)}/>
+      <DigitalTwin snapshot={snapshot}/>
       <div className="content-grid">
         <section className="panel log-panel" aria-labelledby="logs-title">
           <div className="panel-heading"><div className="panel-title"><Terminal size={18}/><h2 id="logs-title">Raw log stream</h2><span className="count">{visibleLogs.length}</span></div><button className={`control-button ${paused ? 'paused' : ''}`} onClick={togglePause}>{paused ? <CirclePlay size={15}/> : <CirclePause size={15}/>}{paused ? 'Resume display' : 'Pause display'}</button></div>
@@ -98,12 +103,12 @@ function App() {
           <div className="panel-footer"><span>{paused ? 'Display paused' : 'Newest first'}<span className="footer-dot">·</span>Click a row to inspect its raw JSON</span><span>BUFFER 500</span></div>
         </section>
         <aside className="right-column">
-          <section className="panel" aria-labelledby="detections-title"><div className="panel-heading"><div className="panel-title"><Activity size={18}/><h2 id="detections-title">Detections</h2><span className="count">{visibleDetections.length}</span></div></div><div className="detections-body">{visibleDetections.length ? visibleDetections.map(event => <article className="detection" key={event.id}><div className="detection-meta"><span className={`tag ${event.kind === 'INCIDENT' ? 'red' : 'green'}`}>{'MAINTENANCE'}</span><span className={`priority ${event.priority.toLowerCase()}`}>{event.priority}</span><time>{time(event.timestamp)}</time></div><h3>{event.summary}</h3><p>{event.asset_id}<span className="footer-dot">·</span>{event.status}</p>{event.evidence_ids.length > 0 && <p className="evidence">Evidence: {event.evidence_ids.join(', ')}</p>}</article>) : <div className="empty-state detection-empty"><div className="empty-icon"><ShieldCheck size={25}/></div><h3>No detections received</h3><p>Maintenance incidents appear here and enter the unified agent workflow.</p></div>}</div></section>
+          <section className="panel" aria-labelledby="detections-title"><div className="panel-heading"><div className="panel-title"><Activity size={18}/><h2 id="detections-title">Detections</h2><span className="count">{visibleDetections.length}</span></div></div><div className="detections-body">{visibleDetections.length ? visibleDetections.map(event => <article className="detection" key={event.id}><div className="detection-meta"><span className={`tag ${event.kind === 'INCIDENT' ? 'red' : 'green'}`}>{'MAINTENANCE'}</span><span className={`detection-sev ${event.priority.toLowerCase()}`}>{({ P0: 'CRITICAL', P1: 'HIGH', P2: 'NORMAL' } as Record<string, string>)[event.priority] ?? event.priority}</span><span className={`priority ${event.priority.toLowerCase()}`}>{event.priority}</span><time>{time(event.timestamp)}</time></div><h3>{event.summary}</h3><p>{event.asset_id}<span className="footer-dot">·</span>{event.status}</p>{event.evidence_ids.length > 0 && <p className="evidence">Evidence: {event.evidence_ids.join(', ')}</p>}</article>) : <div className="empty-state detection-empty"><div className="empty-icon"><ShieldCheck size={25}/></div><h3>No detections received</h3><p>Maintenance incidents appear here and enter the unified agent workflow.</p></div>}</div></section>
           <ProactiveAlerts snapshot={snapshot} asset={asset}/>
           <UnifiedWorkflow snapshot={snapshot} connected={connected}/>
         </aside>
       </div>
-      <WorkerBadges snapshot={snapshot}/><PipelinePanels snapshot={snapshot} onChange={() => setRetry(value => value + 1)}/><section className="machine-strip" aria-label="Machine connections"><span className="eyebrow">LOG SOURCES</span>{assets.map(id => <div key={id}><span className="status-dot gray"/><strong>{id}</strong><span>{snapshot?.predictions?.[id]?.status ?? (connected ? 'Awaiting telemetry' : 'Unknown')}</span></div>)}<span className="machine-note"><Wifi size={13}/>Backend data only</span></section>
+      <IncidentReports snapshot={snapshot} asset={asset}/><WorkerBadges snapshot={snapshot}/><PipelinePanels snapshot={snapshot} onChange={() => setRetry(value => value + 1)}/><section className="machine-strip" aria-label="Machine connections"><span className="eyebrow">LOG SOURCES</span>{assets.map(id => <div key={id}><span className="status-dot gray"/><strong>{id}</strong><span>{snapshot?.predictions?.[id]?.status ?? (connected ? 'Awaiting telemetry' : 'Unknown')}</span></div>)}<span className="machine-note"><Wifi size={13}/>Backend data only</span></section>
       <footer className="page-footer"><span>SafeTwin · Operations monitor</span><span>Simulated logs · Backend received · No manual detection triggers.</span></footer>
     </main>
   </div>

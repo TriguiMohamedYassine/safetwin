@@ -32,7 +32,7 @@ corepack pnpm@10.34.3 run dev
 ```
 
 Open http://localhost:8443 and API docs at http://localhost:8000/docs.
-The dashboard demo sends one raw log per second and telemetry at 1 Hz. After historical normal warmup, drift starts at second 10 and a machine safety incident at second 30. The optional standalone simulator has a separate longer scenario.
+The dashboard demo sends one raw log per second and telemetry at 1 Hz. After historical normal warmup, at second 10 MOTOR_001 drifts and MOTOR_002 starts a sub-threshold drift (the proactive monitor raises an early warning), and at second 30 MOTOR_002 crosses a safety limit. Every WARN/ERROR/CRITICAL log or safety rule opens an incident: the last logs of that machine are filtered to the relevant ones, then Analyzer (root cause) → Remediation → Policy + digital twin → Planner run, and an incident report sorted by criticality (Critical, High, Normal, Low) is produced. The early warning is linked to the incident with its lead time. The optional standalone simulator has a separate longer scenario.
 
 ## Using the page
 

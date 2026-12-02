@@ -1,0 +1,67 @@
+
+/* ---- Incident reports: severity colors (critical red, high orange, normal amber, low green) ---- */
+:root {
+  --sev-critical:#d92d20; --sev-critical-bg:#fef0ef; --sev-critical-ink:#a3221a;
+  --sev-high:#ef6c1a; --sev-high-bg:#fff3e8; --sev-high-ink:#b04c0c;
+  --sev-normal:#d9a400; --sev-normal-bg:#fff9e0; --sev-normal-ink:#8a6a00;
+  --sev-low:#2e9b5f; --sev-low-bg:#eaf7ef; --sev-low-ink:#1f7547;
+}
+.reports-panel { margin-top:20px; }
+.severity-filters { display:flex; flex-wrap:wrap; gap:8px; padding:14px 20px; border-bottom:1px solid #edf0ed; }
+.severity-filters button { display:inline-flex; align-items:center; gap:6px; border:1px solid #dfe5e0; background:#fff; border-radius:999px; padding:6px 12px; font-size:10px; font-weight:600; color:#4f6458; cursor:pointer; }
+.severity-filters button b { font-weight:700; color:#172c25; }
+.severity-filters button.active { border-color:#172c25; box-shadow:0 0 0 1px #172c25 inset; }
+.sev-dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+.sev-chip.sev-critical .sev-dot { background:var(--sev-critical); } .sev-chip.sev-critical.active { background:var(--sev-critical-bg); border-color:var(--sev-critical); box-shadow:none; }
+.sev-chip.sev-high .sev-dot { background:var(--sev-high); } .sev-chip.sev-high.active { background:var(--sev-high-bg); border-color:var(--sev-high); box-shadow:none; }
+.sev-chip.sev-normal .sev-dot { background:var(--sev-normal); } .sev-chip.sev-normal.active { background:var(--sev-normal-bg); border-color:var(--sev-normal); box-shadow:none; }
+.sev-chip.sev-low .sev-dot { background:var(--sev-low); } .sev-chip.sev-low.active { background:var(--sev-low-bg); border-color:var(--sev-low); box-shadow:none; }
+.reports-list { max-height:640px; overflow:auto; }
+.report-card { border-bottom:1px solid #edf0ed; border-left:5px solid #c9d2cc; }
+.report-card.sev-critical { border-left-color:var(--sev-critical); } .report-card.sev-high { border-left-color:var(--sev-high); }
+.report-card.sev-normal { border-left-color:var(--sev-normal); } .report-card.sev-low { border-left-color:var(--sev-low); }
+.report-card[open] { background:#fbfcfb; }
+.report-card summary { list-style:none; cursor:pointer; padding:15px 20px; }
+.report-card summary::-webkit-details-marker { display:none; }
+.report-head { display:flex; align-items:center; gap:9px; font-size:11px; }
+.report-head time { margin-left:auto; font-size:9px; color:#95a39a; }
+.report-status { font-size:9px; color:#7d8f84; text-transform:lowercase; }
+.sev-badge { font-size:8px; font-weight:750; letter-spacing:.7px; padding:4px 8px; border-radius:4px; color:#fff; }
+.sev-badge.sev-critical { background:var(--sev-critical); } .sev-badge.sev-high { background:var(--sev-high); }
+.sev-badge.sev-normal { background:var(--sev-normal); color:#3d2f00; } .sev-badge.sev-low { background:var(--sev-low); }
+.report-card h3 { font-size:12px; font-weight:560; margin-top:8px; }
+.report-predicted { display:flex; align-items:center; gap:5px; margin-top:6px; font-size:9px; color:#22815a; font-weight:600; }
+.report-stages { display:flex; gap:4px; margin-top:10px; list-style:none; padding:0; flex-wrap:wrap; }
+.report-stages li { display:flex; align-items:center; gap:5px; font-size:9px; color:#95a39a; padding:3px 8px 3px 6px; border-radius:999px; background:#f1f4f2; }
+.report-stages li span { width:7px; height:7px; border-radius:50%; background:#c4cdc7; }
+.report-stages li.done { color:#1f7547; background:#e8f5ed; } .report-stages li.done span { background:#2e9b5f; }
+.report-stages li.running { color:#8a6a00; background:#fff6d6; } .report-stages li.running span { background:#d9a400; animation:pulse 1s infinite; }
+.report-stages li.failed { color:#a3221a; background:#fdecea; } .report-stages li.failed span { background:#d92d20; }
+@keyframes pulse { 50% { opacity:.3; } }
+.report-body { padding:0 20px 18px 20px; display:grid; gap:14px; }
+.report-body section { background:#fff; border:1px solid #e8ece9; border-radius:8px; padding:12px 14px; }
+.report-body h4 { font-size:10px; letter-spacing:.5px; text-transform:uppercase; color:#5d7266; margin-bottom:8px; }
+.report-body p { font-size:11px; line-height:1.6; color:#2a3d34; margin-top:4px; }
+.report-body .muted { color:#8c9f91; font-size:10px; }
+.report-logs { width:100%; border-collapse:collapse; margin-top:8px; font-size:10px; }
+.report-logs td { padding:5px 6px; border-top:1px solid #f0f3f1; vertical-align:top; }
+.report-logs tr.trigger td { background:#fff4f2; font-weight:600; }
+.report-logs em { color:#8c9f91; font-style:normal; }
+.report-criteria { margin:8px 0 0 16px; font-size:9px; color:#8c9f91; line-height:1.6; }
+.report-tasks { margin-left:16px; font-size:11px; display:grid; gap:6px; }
+.report-tasks span { display:block; font-size:9px; color:#8c9f91; }
+.report-checks { display:flex; gap:8px; flex-wrap:wrap; }
+.report-checks span { font-size:10px; font-weight:600; padding:4px 9px; border-radius:4px; background:#f1f4f2; color:#5d7266; }
+.report-checks span.pass { background:var(--sev-low-bg); color:var(--sev-low-ink); }
+.report-checks span.fail { background:var(--sev-critical-bg); color:var(--sev-critical-ink); }
+.report-download { justify-self:start; display:inline-flex; align-items:center; gap:6px; border:1px solid #dfe5e0; background:#fff; border-radius:6px; padding:7px 12px; font-size:10px; font-weight:600; cursor:pointer; }
+.detection.predicted { background:#f6fbf8; }
+.predicted-note { color:#22815a !important; font-weight:600; }
+.priority.p1 { color:var(--sev-high); }
+.detection-sev { font-size:8px; font-weight:750; letter-spacing:.6px; padding:3px 6px; border-radius:4px; color:#fff; }
+.detection-sev.p0 { background:var(--sev-critical); } .detection-sev.p1 { background:var(--sev-high); } .detection-sev.p2 { background:var(--sev-normal); color:#3d2f00; }
+
+.report-twin-checks { list-style:none; margin-top:8px; display:grid; gap:4px; font-size:10px; }
+.report-twin-checks li { padding:5px 8px; border-radius:5px; line-height:1.5; }
+.report-twin-checks li.pass { background:#f1f9f4; color:#2a3d34; } .report-twin-checks li.pass b { color:#1f7547; }
+.report-twin-checks li.fail { background:#fef3f2; color:#2a3d34; } .report-twin-checks li.fail b { color:#a3221a; }

@@ -62,12 +62,12 @@ def test_multi_technician_parallel_mini_tasks_and_deadline():
 
 def test_rich_machine_and_worker_badge_logs_are_received_and_filterable():
     batch = make_events(0, [make_telemetry(asset, 0) for asset in ["MOTOR_001", "MOTOR_002", "MOTOR_003"]])
-    assert len(DemoEvents.model_validate(batch).logs) == 18
+    assert len(DemoEvents.model_validate(batch).logs) == 27  # 3 machines x 3 + 6 workers x 3
     with TestClient(create_app(Settings(_env_file=None, database_url=None, demo_logs_enabled=True))) as client:
         response = client.post("/api/demo/events", json=batch)
-        assert response.json()["accepted"] == 18
+        assert response.json()["accepted"] == 27
         snapshot = client.get("/api/monitor").json()
-        assert len(snapshot["badges"]) == 3
+        assert len(snapshot["badges"]) == 6
         assert {row["category"] for row in snapshot["logs"]} >= {"temperature", "vibration", "electrical", "presence", "motion", "battery"}
         assert all(row["asset_id"] == "BADGE_001" for row in client.get("/api/logs?asset_id=BADGE_001").json())
         assert client.post("/api/demo/events", json=batch).json()["accepted"] == 0

@@ -58,7 +58,19 @@ class GroqProvider:
                         "Independent mini-tasks may use distinct work_area values after a common task with action=isolate; "
                         "verification must depend on all repair/inspection tasks. Use work_area=asset for work requiring exclusive access. "
                         "Give a realistic deadline_minutes for the complete mission. For worker badges, diagnose the badge signal "
-                        "and notify the supervisor; do not prescribe medical treatment or assume machine failure." )},
+                        "and notify the supervisor; do not prescribe medical treatment or assume machine failure. "
+                        "The incident contains log_window: the last minutes of logs for the affected asset, already filtered to the "
+                        "relevant ones (trigger log marked role=trigger). As Analyzer, perform root cause analysis (RCA) from those logs: "
+                        "state WHY the fault happened, not just the symptom, and cite the log IDs you used in evidence_ids. "
+                        "Evidence IDs must come from incident.evidence_ids. "
+                        "Policy checklist for Remediation: the first task has action=isolate and work_area=asset; every task has "
+                        "energy_isolation=true, authorized=true, ppe including safety_glasses and gloves, a safety precaution, and "
+                        "qualification equal to required_skill; any task with work_area other than asset must depend on the isolate task. "
+                        "If policy_feedback is present, your previous_plan was rejected: fix every listed item. "
+                        "Policy also runs your plan on a physics-based digital twin of the motor: it stops the motor at isolation, "
+                        "lets it cool (hands-on repair/replace/calibrate needs the surface below 60 C), applies your repairs, restarts "
+                        "after the last task and checks the root cause is removed. A repair/replace with the skill matching your root "
+                        "cause is required to remove over-current or vibration." )},
                               {"role": "user", "content": json.dumps(context) + feedback}])
                 return schema.model_validate_json(response.choices[0].message.content or "")
             except Exception as error:
@@ -91,10 +103,27 @@ class DemoProvider:
         await asyncio.sleep(.05)
         incident = context["incident"]
         if role == "Analyzer":
-            return Analysis(incident=incident["summary"], probable_cause="Simulated sensor drift" if incident["sensor_check"] else "Simulated operating deviation; inspect before confirming cause",
-                            confidence=.65, evidence_ids=incident["evidence_ids"][-5:], priority=incident["priority"])
+            logs = (incident.get("log_window") or {}).get("logs", [])
+            abnormal = [entry for entry in logs if entry["level"] != "INFO"]
+            categories = sorted({entry["category"] for entry in abnormal})
+            evidence = [entry["id"] for entry in (abnormal or logs)][-5:] or incident["evidence_ids"][-5:]
+            if incident["sensor_check"]:
+                cause = "Simulated sensor drift"
+            elif abnormal and set(categories) <= {"electrical", "temperature", "vibration", "machine_state"}:
+                cause = (f"Simulated root-cause hypothesis: higher mechanical load (bearing friction) on {incident['asset_id']} "
+                         f"raised current and temperature; first abnormal log: {abnormal[0]['message']}")
+            elif abnormal:
+                cause = (f"Simulated root-cause hypothesis: {', '.join(categories).replace('_', ' ')} deviation on {incident['asset_id']}; "
+                         f"first abnormal log: {abnormal[0]['message']}")
+            else:
+                cause = "Simulated operating deviation; inspect before confirming cause"
+            return Analysis(incident=incident["summary"], probable_cause=cause, confidence=.65,
+                            evidence_ids=evidence, priority=incident["priority"])
         sensor = incident["sensor_check"]
         skill = "sensor" if sensor else "electrical" if incident["priority"] == "P0" else "mechanical"
+        # The repair follows the root cause, as the digital twin checks it.
+        cause = (context.get("analysis") or {}).get("probable_cause", "").lower()
+        repair_skill = "electrical" if any(w in cause for w in ("winding", "insulation", "short")) and "bearing" not in cause else "mechanical"
         first = PlanTask(id="isolate", title="Verify safe isolation and inspect sensor" if sensor else "Isolate energy and inspect equipment",
                          duration_min=10, required_skill=skill, parts={}, dependencies=[],
                          safety_precautions=["Lock out energy; verify zero energy; supervisor approval required"],
@@ -102,8 +131,9 @@ class DemoProvider:
                          qualification=skill, action="isolate")
         second = first.model_copy(update={"id": "service", "dependencies": ["isolate"], "duration_min": 15,
                                           "title": "Calibrate sensor" if sensor else "Correct fault and verify safe operation",
-                                          "action": "calibrate" if sensor else "repair", "required_skill": "sensor" if sensor else "mechanical",
-                                          "qualification": "sensor" if sensor else "mechanical", "work_area": "sensor_station" if sensor else "mechanical_drive"})
+                                          "action": "calibrate" if sensor else "repair", "required_skill": "sensor" if sensor else repair_skill,
+                                          "qualification": "sensor" if sensor else repair_skill,
+                                          "work_area": "sensor_station" if sensor else "mechanical_drive" if repair_skill == "mechanical" else "electrical_panel"})
         third = first.model_copy(update={"id": "diagnostics", "dependencies": ["isolate"], "duration_min": 12,
                                          "title": "Verify badge battery and communication" if sensor else "Check electrical signals and sensor calibration",
                                          "required_skill": "electrical", "qualification": "electrical", "work_area": "electrical_panel", "action": "inspect"})
@@ -120,6 +150,7 @@ class FlowState(TypedDict, total=False):
     analysis: dict
     plan: dict
     reasons: list[str]
+    feedback: list[str]
     retries: int
     passed: bool
 
@@ -138,16 +169,18 @@ def build_workflow(provider, validate, step, planner):
 
     async def remediation(state):
         await step("Remediation", "RUNNING", {"retry": state.get("retries", 0)})
-        context = {**state["context"], "analysis": state["analysis"], "rejection_reasons": state.get("reasons", [])}
+        context = {**state["context"], "analysis": state["analysis"], "rejection_reasons": state.get("reasons", []),
+                   "policy_feedback": state.get("feedback", []), "previous_plan": state.get("plan") if state.get("retries") else None}
         result = await provider.generate("Remediation", context, Plan)
         await step("Remediation", "COMPLETED", result.model_dump())
         return {"plan": result.model_dump()}
 
     async def validator(state):
         await step("Policy", "RUNNING", {})
-        result = await validate(Plan.model_validate(state["plan"]))
+        result = await validate(Plan.model_validate(state["plan"]), state.get("analysis"))
         await step("Policy", "PASSED" if result["passed"] else "FAILED", result)
-        return {"passed": result["passed"], "reasons": result["reasons"], "retries": state.get("retries", 0) + (not result["passed"])}
+        return {"passed": result["passed"], "reasons": result["reasons"], "feedback": result.get("details", []),
+                "retries": state.get("retries", 0) + (not result["passed"])}
 
     async def planning(state):
         await step("Planner", "RUNNING", {})

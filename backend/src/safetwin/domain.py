@@ -5,7 +5,8 @@ from uuid import uuid4
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 ASSETS = ["MOTOR_001", "MOTOR_002", "MOTOR_003"]
-BADGES = ["BADGE_001", "BADGE_002", "BADGE_003"]
+WORKERS = ["Yasmine", "Karim", "Nour", "Omar", "Salma", "Hedi"]
+BADGES = [f"BADGE_{i:03d}" for i in range(1, len(WORKERS) + 1)]
 FEATURES = ["temperature", "vibration_rms", "vibration_peak", "current", "voltage", "ambient_temperature", "humidity", "delta_t"]
 Priority = Literal["P0", "P1", "P2"]
 

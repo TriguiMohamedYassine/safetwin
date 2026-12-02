@@ -1,6 +1,6 @@
 import type { AgentStep, Detection } from './monitor'
 
-export const agentRoles = ['Analyzer', 'Remediation', 'Policy', 'Planner'] as const
+export const agentRoles = ['Detector', 'Analyzer', 'Remediation', 'Policy', 'Planner'] as const
 
 export function agentFlow(steps: AgentStep[], incidents: Detection[]) {
   const ordered = steps.filter(s => s.system === 'RESPONSE').slice().reverse().sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
